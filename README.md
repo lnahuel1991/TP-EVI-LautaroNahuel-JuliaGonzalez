@@ -69,23 +69,43 @@ Despliegue reproducible de **BookStack** (plataforma web de documentación inter
      - **Email:** `admin@admin.com`
      - **Contraseña:** `password`
 
-### Despliegue rápido en Windows (Docker Desktop + PowerShell)
+### Despliegue en Windows (Docker Desktop + PowerShell)
 
-1. **Requisitos:** tener habilitado WSL 2 (`wsl --install`) e instalado **Docker Desktop** (esperar a que figure *Engine running*).
+1. **Requisitos previos:** tener habilitado WSL 2 (`wsl --install` en PowerShell como Administrador) e instalado **Docker Desktop** (abrirlo y esperar a que figure *Engine running*).
+
 2. **Descargar el proyecto:**
-   - **Con Git (Git Bash):** `git clone https://github.com/lnahuel1991/TP-EVI-LautaroNahuel-JuliaGonzalez.git && cd TP-EVI-LautaroNahuel-JuliaGonzalez` (luego seguir los mismos pasos de Linux).
-   - **Sin Git (ZIP + PowerShell):** ir a `https://github.com/lnahuel1991/TP-EVI-LautaroNahuel-JuliaGonzalez` → **`<> Code`** → **`Download ZIP`**, descomprimir y abrir PowerShell dentro de la carpeta.
-3. **Configurar `.env` y levantar el stack (PowerShell):**
+   - **Opción A (con Git en PowerShell):**
+     ```powershell
+     git clone https://github.com/lnahuel1991/TP-EVI-LautaroNahuel-JuliaGonzalez.git
+     cd TP-EVI-LautaroNahuel-JuliaGonzalez
+     ```
+   - **Opción B (sin Git, descargando ZIP):** ir a `https://github.com/lnahuel1991/TP-EVI-LautaroNahuel-JuliaGonzalez` → **`<> Code`** → **`Download ZIP`**, descomprimir la carpeta y abrir **PowerShell** dentro de ella.
+
+3. **Crear `.env` y generar automáticamente `APP_KEY` (PowerShell):**
    ```powershell
    copy .env.example .env
    $out = docker run --rm --entrypoint /bin/bash lscr.io/linuxserver/bookstack:26.09.3 appkey
    $key = [regex]::Match(($out -join " "), 'base64:\S+').Value
    (Get-Content .env) -replace '^APP_KEY=.*', "APP_KEY=$key" | Set-Content .env
+   ```
 
+4. **Revisar `.env`:**
+   Abrir `.env` (por ejemplo con `notepad .env`) si necesitás cambiar:
+   - `APP_URL`: `https://localhost:8443` (acceso local) o `https://<IP-DEL-EQUIPO>:8443` (acceso desde otro equipo en la red).
+   - `MYSQL_ROOT_PASSWORD`, `MYSQL_DATABASE`, `MYSQL_USER`, `MYSQL_PASSWORD`: valores de prueba propios.
+
+5. **Construir y levantar los servicios (PowerShell):**
+   ```powershell
    docker compose up -d --build
    docker compose ps
    ```
-4. Esperar a que los 3 servicios figuren `(healthy)` y abrir `https://localhost:8443` (`admin@admin.com` / `password`).
+   Esperar a que los 3 contenedores (`bookstack_db`, `bookstack_app`, `bookstack_proxy`) figuren `Up` y `(healthy)`.
+
+6. **Acceso inicial:**
+   - Abrir en el navegador la URL configurada en `APP_URL` (por defecto `https://localhost:8443`) y aceptar la advertencia del certificado autofirmado.
+   - Credenciales iniciales de prueba de BookStack:
+     - **Email:** `admin@admin.com`
+     - **Contraseña:** `password`
 
 ---
 
