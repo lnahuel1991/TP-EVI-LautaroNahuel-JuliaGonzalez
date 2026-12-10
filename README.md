@@ -98,7 +98,7 @@ docker compose up -d
 ```
 Los datos persisten en los volúmenes nombrados `mysql_data` y `bookstack_config`.
 
-### Respaldo y recuperación automatizados (Linux / Git Bash)
+### Respaldo y recuperación automatizados (Linux / Windows)
 
 Los scripts en `scripts/` automatizan el respaldo dual y la recuperación desde cero midiendo el tiempo total:
 
@@ -109,6 +109,8 @@ Los scripts en `scripts/` automatizan el respaldo dual y la recuperación desde 
 # Simular pérdida total (down -v) y recuperar en limpio midiendo segundos
 ./scripts/restore.sh
 ```
+
+> **En Windows (PowerShell):** como Docker Desktop utiliza WSL 2, podés ejecutar los mismos scripts con `wsl bash ./scripts/backup.sh` y `wsl bash ./scripts/restore.sh` (o directamente desde **Git Bash**).
 
 > **Límite del respaldo:** respaldar únicamente `backup.sql` sin `bookstack_config.tar.gz` conserva los textos/usuarios en MySQL, pero pierde las imágenes adjuntas y la configuración local (`APP_KEY`).
 
