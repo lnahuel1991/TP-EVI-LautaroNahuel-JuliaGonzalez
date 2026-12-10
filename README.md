@@ -1,9 +1,10 @@
 # Base de Conocimiento Corporativa (BookStack + MySQL + Nginx)
 
 **Trabajo Práctico Integrador – Entornos Virtualizados (TUTI · UTN Santa Fe · 2026)**  
-**Integrantes:** Lautaro Nahuel · Julia Gonzalez
+**Integrantes:** Lautaro Nahuel · Julia Gonzalez  
+**Versión actual:** V2 (HTTPS + Healthchecks completos + Scripts de respaldo/recuperación)
 
-Despliegue reproducible de **BookStack** (plataforma web de documentación interna y manuales para equipos/empresas) integrado con **MySQL 8.4** y un proxy inverso **Nginx** construido mediante `Dockerfile` propio.
+Despliegue reproducible de **BookStack** (plataforma web de documentación interna y manuales para equipos/empresas) integrado con **MySQL 8.4** y un proxy inverso **Nginx** con **HTTPS (certificado autofirmado)** construido mediante `Dockerfile` propio.
 
 ---
 
@@ -11,20 +12,19 @@ Despliegue reproducible de **BookStack** (plataforma web de documentación inter
 
 ![Diagrama de arquitectura](docs/Diagrama-TP.png)
 
-- **`proxy` (`./nginx/Dockerfile`, basado en `nginx:1.27-alpine`):** único servicio con puerto publicado al host (`${APP_PORT:-8080}:80`). Reenvía el tráfico hacia `bookstack:80` preservando el header `Host $http_host` y permitiendo adjuntos de hasta `20M`.
-- **`bookstack` (`lscr.io/linuxserver/bookstack:26.09.3`):** aplicación web conectada a `frontend` y `backend`. Espera a que `db` esté `healthy` mediante `depends_on`.
-- **`db` (`mysql:8.4`):** motor de base de datos aislado en la red `backend` (`internal: true`), sin puertos expuestos al host y con `healthcheck` (`mysqladmin ping`).
+- **`proxy` (`./nginx/Dockerfile`, basado en `nginx:1.27-alpine`):** único servicio con puertos publicados al host (`${APP_HTTPS_PORT:-8443}:443` en HTTPS con certificado autofirmado TLS 1.2/1.3 y `${APP_PORT:-8080}:80` con redirección `301` a HTTPS). Reenvía el tráfico hacia `bookstack:80` preservando `Host $http_host` y `X-Forwarded-Proto https`, permitiendo adjuntos de hasta `20M` y exponiendo `/healthz` para su `healthcheck`.
+- **`bookstack` (`lscr.io/linuxserver/bookstack:26.09.3`):** aplicación web conectada a `frontend` y `backend`. Espera a que `db` esté `healthy` mediante `depends_on` y cuenta con `healthcheck` HTTP sobre `/login`.
+- **`db` (`mysql:8.4`):** motor de base de datos aislado en la red `backend` (`internal: true`), sin puertos expuestos al host y con `healthcheck` (`mysqladmin ping -h 127.0.0.1`).
 - **Volúmenes nombrados (portables entre Linux y Windows):**
   - `mysql_data`: tablas, usuarios, libros y páginas.
-  - `bookstack_config`: configuración de la app, clave de cifrado y archivos/imágenes adjuntas.
-
+  - `bookstack_config`: configuración de la app, clave de cifrado (`APP_KEY`) y archivos/imágenes adjuntas.
 
 ---
 
 ## Requisitos previos
 
 - **Docker Engine** y **Docker Compose v2** (`docker compose version`), en Linux o Windows (Docker Desktop).
-- Puerto `8080` libre en el equipo destino (configurable mediante `APP_PORT` en `.env`).
+- Puertos `8080` y `8443` libres en el equipo destino (configurables mediante `APP_PORT` y `APP_HTTPS_PORT` en `.env`).
 
 ---
 
@@ -47,7 +47,7 @@ Despliegue reproducible de **BookStack** (plataforma web de documentación inter
 
 3. **Revisar `.env`:**
    Editar `.env` si necesitás cambiar:
-   - `APP_URL`: `http://localhost:8080` (acceso local) o `http://<IP-DEL-EQUIPO>:8080` (acceso desde otro equipo en la red).
+   - `APP_URL`: `https://localhost:8443` (acceso local) o `https://<IP-DEL-EQUIPO>:8443` (acceso desde otro equipo en la red).
    - `MYSQL_ROOT_PASSWORD`, `MYSQL_DATABASE`, `MYSQL_USER`, `MYSQL_PASSWORD`: valores de prueba propios.
 
 4. **Construir y levantar los servicios:**
@@ -55,7 +55,7 @@ Despliegue reproducible de **BookStack** (plataforma web de documentación inter
    docker compose up -d --build
    docker compose ps
    ```
-   Esperar a que `bookstack_db` figure `(healthy)` y los 3 contenedores estén `Up`.
+   Esperar a que los 3 contenedores (`bookstack_db`, `bookstack_app`, `bookstack_proxy`) figuren `Up` y `(healthy)`.
 
 5. **Solo si el host/VM Linux tiene IPv6 deshabilitado** *(si en `docker compose logs bookstack` aparece `socket() [::]:80 failed`)*:
    ```bash
@@ -64,7 +64,7 @@ Despliegue reproducible de **BookStack** (plataforma web de documentación inter
    ```
 
 6. **Acceso inicial:**
-   - Abrir en el navegador la URL configurada en `APP_URL` (por defecto `http://localhost:8080`).
+   - Abrir en el navegador la URL configurada en `APP_URL` (por defecto `https://localhost:8443`) y aceptar la advertencia del certificado autofirmado.
    - Credenciales iniciales de prueba de BookStack:
      - **Email:** `admin@admin.com`
      - **Contraseña:** `password`
@@ -77,23 +77,15 @@ Despliegue reproducible de **BookStack** (plataforma web de documentación inter
    - **Sin Git (ZIP + PowerShell):** ir a `https://github.com/lnahuel1991/TP-EVI-LautaroNahuel-JuliaGonzalez` → **`<> Code`** → **`Download ZIP`**, descomprimir y abrir PowerShell dentro de la carpeta.
 3. **Configurar `.env` y levantar el stack (PowerShell):**
    ```powershell
-   # 1. Crear el archivo .env a partir de la plantilla de ejemplo
    copy .env.example .env
-
-   # 2. Generar una APP_KEY válida usando un contenedor temporal (--rm se borra al terminar)
    $out = docker run --rm --entrypoint /bin/bash lscr.io/linuxserver/bookstack:26.09.3 appkey
-
-   # 3. Extraer la clave "base64:..." de la salida y guardarla dentro de .env
    $key = [regex]::Match(($out -join " "), 'base64:\S+').Value
    (Get-Content .env) -replace '^APP_KEY=.*', "APP_KEY=$key" | Set-Content .env
 
-   # 4. Construir la imagen propia de Nginx y levantar los 3 servicios en segundo plano
    docker compose up -d --build
-
-   # 5. Verificar que los contenedores estén Up y db figure (healthy)
    docker compose ps
    ```
-4. Esperar a que `bookstack_db` figure `(healthy)` y abrir `http://localhost:8080` (`admin@admin.com` / `password`).
+4. Esperar a que los 3 servicios figuren `(healthy)` y abrir `https://localhost:8443` (`admin@admin.com` / `password`).
 
 ---
 
@@ -106,53 +98,29 @@ docker compose up -d
 ```
 Los datos persisten en los volúmenes nombrados `mysql_data` y `bookstack_config`.
 
-### Respaldo completo (base de datos + archivos)
+### Respaldo y recuperación automatizados (Linux / Git Bash)
+
+Los scripts en `scripts/` automatizan el respaldo dual y la recuperación desde cero midiendo el tiempo total:
+
 ```bash
-mkdir -p backups
-set -a && source .env && set +a
+# Respaldar base de datos + volumen bookstack_config en backups/
+./scripts/backup.sh
 
-# Base de datos (--no-tablespaces evita requerir privilegios de root)
-docker compose exec -T db mysqldump --no-tablespaces -u"$MYSQL_USER" -p"$MYSQL_PASSWORD" "$MYSQL_DATABASE" > backups/backup.sql
-
-# Volumen de configuración y adjuntos (verificar prefijo de volumen con: docker volume ls)
-docker run --rm \
-  -v tp-evi-lautaronahuel-juliagonzalez_bookstack_config:/data \
-  -v "$(pwd)/backups:/backup" \
-  alpine tar czf /backup/bookstack_config.tar.gz -C /data .
+# Simular pérdida total (down -v) y recuperar en limpio midiendo segundos
+./scripts/restore.sh
 ```
 
-### Recuperación en otro entorno (desde cero)
-```bash
-# 1. Crear redes y volúmenes vacíos sin iniciar contenedores
-docker compose up --no-start
-
-# 2. Restaurar archivos/configuración
-docker run --rm \
-  -v tp-evi-lautaronahuel-juliagonzalez_bookstack_config:/data \
-  -v "$(pwd)/backups:/backup" \
-  alpine tar xzf /backup/bookstack_config.tar.gz -C /data
-
-# 3. Iniciar MySQL y esperar a que pase el healthcheck
-docker compose up -d --wait db
-
-# 4. Importar el dump SQL
-set -a && source .env && set +a
-docker compose exec -T db mysql -u"$MYSQL_USER" -p"$MYSQL_PASSWORD" "$MYSQL_DATABASE" < backups/backup.sql
-
-# 5. Iniciar el resto de los servicios
-docker compose up -d
-```
-
-> **Límite del respaldo:** respaldar únicamente `backup.sql` sin `bookstack_config.tar.gz` conserva los textos/usuarios en MySQL, pero pierde las imágenes adjuntas y la configuración local.
+> **Límite del respaldo:** respaldar únicamente `backup.sql` sin `bookstack_config.tar.gz` conserva los textos/usuarios en MySQL, pero pierde las imágenes adjuntas y la configuración local (`APP_KEY`).
 
 ---
 
 ## Seguridad básica
 
-- `.env` y `backups/` están excluidos del repositorio mediante `.gitignore`; se entrega `.env.example` con valores ficticios.
+- `.env`, `backups/` y claves/certificados (`*.key`, `*.crt`, `*.pem`) están excluidos del repositorio mediante `.gitignore`; se entrega `.env.example` con valores ficticios.
 - La base de datos `db` no expone el puerto `3306` al host y solo es accesible desde `bookstack` en la red interna `backend`.
-- **Riesgos abiertos en V1 y mitigación prevista (V2):**
-  - El tráfico proxy ↔ cliente utiliza HTTP sin cifrado en red local (mitigación V2: habilitar HTTPS con certificado en Nginx).
+- El proxy Nginx cifra el tráfico cliente ↔ proxy con **HTTPS (TLS 1.2/1.3)** y certificado autofirmado generado en build, redirigiendo HTTP (`8080`) a HTTPS (`8443`).
+- **Riesgos residuales conocidos:**
+  - El certificado autofirmado genera advertencia en el navegador hasta reemplazarlo por uno emitido por una CA confiable (ej. Let's Encrypt en producción).
   - La contraseña inicial por defecto (`password`) debe cambiarse luego del primer inicio de sesión.
 
 ---
@@ -161,4 +129,5 @@ docker compose up -d
 
 - `docs/Diagrama-TP.png`: diagrama de arquitectura.
 - `docs/bitacora.md`: registro de decisiones técnicas y uso de IA.
-- `docs/autoevaluacion.md`: autoevaluación según la rúbrica (V1 / V2).
+- `docs/autoevaluacion.md`: autoevaluación según la rúbrica y trazabilidad V1 → V2.
+- `docs/evidencias/`: capturas de despliegue, healthchecks y restauración.

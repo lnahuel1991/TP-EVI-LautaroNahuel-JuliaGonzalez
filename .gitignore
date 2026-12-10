@@ -1,4 +1,7 @@
 .env
 *.sql
 *.tar.gz
+*.key
+*.crt
+*.pem
 backups/

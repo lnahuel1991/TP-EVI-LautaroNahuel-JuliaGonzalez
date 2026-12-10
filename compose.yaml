@@ -32,6 +32,7 @@ services:
       TZ: ${TZ:-America/Argentina/Buenos_Aires}
       APP_URL: ${APP_URL}
       APP_KEY: ${APP_KEY}
+      APP_PROXIES: "*"
       DB_HOST: db
       DB_PORT: 3306
       DB_DATABASE: ${MYSQL_DATABASE}
@@ -42,6 +43,12 @@ services:
     networks:
       - frontend
       - backend
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS -o /dev/null http://127.0.0.1:80/login || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 10
+      start_period: 45s
 
   proxy:
     build:
@@ -50,11 +57,19 @@ services:
     container_name: bookstack_proxy
     restart: unless-stopped
     depends_on:
-      - bookstack
+      bookstack:
+        condition: service_healthy
     ports:
       - "${APP_PORT:-8080}:80"
+      - "${APP_HTTPS_PORT:-8443}:443"
     networks:
       - frontend
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fk -o /dev/null https://127.0.0.1:443/healthz || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
 
 networks:
   frontend:
