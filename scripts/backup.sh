@@ -13,6 +13,9 @@ set -a
 source .env
 set +a
 
+export MSYS_NO_PATHCONV=1
+HOST_PWD="$(pwd -W 2>/dev/null || pwd)"
+
 BACKUP_DIR="backups"
 mkdir -p "$BACKUP_DIR"
 
@@ -29,7 +32,7 @@ docker compose exec -T db mysqldump --no-tablespaces \
 echo "[2/2] Respaldando volumen de BookStack ($VOLUME_NAME)..."
 docker run --rm \
   -v "${VOLUME_NAME}:/data:ro" \
-  -v "$(pwd)/${BACKUP_DIR}:/backup" \
+  -v "${HOST_PWD}/${BACKUP_DIR}:/backup" \
   alpine tar czf /backup/bookstack_config.tar.gz -C /data .
 
 if [ ! -s "$BACKUP_DIR/backup.sql" ] || [ ! -s "$BACKUP_DIR/bookstack_config.tar.gz" ]; then

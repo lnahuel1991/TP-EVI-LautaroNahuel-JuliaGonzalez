@@ -3,6 +3,9 @@ set -euo pipefail
 
 cd "$(dirname "$0")/.."
 
+export MSYS_NO_PATHCONV=1
+HOST_PWD="$(pwd -W 2>/dev/null || pwd)"
+
 BACKUP_DIR="backups"
 SQL_FILE="$BACKUP_DIR/backup.sql"
 CONF_ARCHIVE="$BACKUP_DIR/bookstack_config.tar.gz"
@@ -39,7 +42,7 @@ fi
 echo "[3/6] Restaurando archivos y configuración en $VOLUME_NAME..."
 docker run --rm \
   -v "${VOLUME_NAME}:/data" \
-  -v "$(pwd)/${BACKUP_DIR}:/backup:ro" \
+  -v "${HOST_PWD}/${BACKUP_DIR}:/backup:ro" \
   alpine tar xzf /backup/bookstack_config.tar.gz -C /data
 
 echo "[4/6] Iniciando MySQL y esperando healthcheck..."
